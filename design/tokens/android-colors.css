@@ -1,0 +1,71 @@
+/* Tooling snapshot extracted from app/src/main/java/com/santacruz/modern/ui/Theme.kt.
+ * Kotlin is authoritative. This file is not loaded by the app or website.
+ * Refresh alongside Theme.kt and DESIGN.md; native ARGB literals are exported
+ * as equivalent CSS hex values for Impeccable color inspection.
+ */
+:root {
+  --android-primary: #2E7052;
+  --android-on-primary: #FFFFFF;
+  --android-primary-container: #DDEFE0;
+  --android-on-primary-container: #264D37;
+  --android-secondary: #315C50;
+  --android-on-secondary: #FFFFFF;
+  --android-secondary-container: #E4F1EC;
+  --android-on-secondary-container: #123D30;
+  --android-tertiary: #275ABF;
+  --android-on-tertiary: #FFFFFF;
+  --android-tertiary-container: #E5EDFF;
+  --android-on-tertiary-container: #163E86;
+  --android-background: #F2F5F1;
+  --android-on-background: #263D32;
+  --android-surface: #FAFCF9;
+  --android-on-surface: #263D32;
+  --android-surface-variant: #E9EFE8;
+  --android-on-surface-variant: #586A5D;
+  --android-surface-container-lowest: #FAFCF9;
+  --android-surface-container-low: #F6F8F3;
+  --android-surface-container: #EBF0E8;
+  --android-surface-container-high: #E6EDE3;
+  --android-surface-container-highest: #E0E9DC;
+  --android-outline: #788A7B;
+  --android-outline-variant: #DCE5DC;
+  --android-error: #B32632;
+  --android-on-error: #FFFFFF;
+  --android-error-container: #FFE9E9;
+  --android-on-error-container: #811A25;
+  --android-dark-primary: #79E6A0;
+  --android-dark-on-primary: #00391D;
+  --android-dark-primary-container: #124E32;
+  --android-dark-on-primary-container: #BFF3CF;
+  --android-dark-secondary: #A7CDBB;
+  --android-dark-on-secondary: #163C2D;
+  --android-dark-secondary-container: #2C5141;
+  --android-dark-on-secondary-container: #C7EBD9;
+  --android-dark-tertiary: #B3C8FF;
+  --android-dark-on-tertiary: #092E73;
+  --android-dark-tertiary-container: #254680;
+  --android-dark-on-tertiary-container: #DCE5FF;
+  --android-dark-background: #0D1813;
+  --android-dark-on-background: #E0EDE3;
+  --android-dark-surface: #15231B;
+  --android-dark-on-surface: #E0EDE3;
+  --android-dark-surface-variant: #25372C;
+  --android-dark-on-surface-variant: #B3C7B9;
+  --android-dark-surface-container-lowest: #0A130E;
+  --android-dark-surface-container-low: #17281E;
+  --android-dark-surface-container: #1B2D22;
+  --android-dark-surface-container-high: #25372C;
+  --android-dark-surface-container-highest: #304336;
+  --android-dark-outline: #819A89;
+  --android-dark-outline-variant: #3C5244;
+  --android-dark-error: #FFB4B9;
+  --android-dark-on-error: #640F1A;
+  --android-dark-error-container: #72232D;
+  --android-dark-on-error-container: #FFDADC;
+  --android-brand-surface: #174C3B;
+  --android-brand-accent: #A4D8AE;
+  --android-brand-on-surface: #FFFFFF;
+  --android-dark-brand-surface: #063C2D;
+  --android-dark-brand-accent: #70F58B;
+  --android-dark-brand-on-surface: #FFFFFF;
+}

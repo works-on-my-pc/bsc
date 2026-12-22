@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Context: Fictional demo home beneath the account and card content. Display: Section heading for the demo service-payment shortcuts; the live home has separate Transfer and Pay actions. Source: ui/BankingApp.kt:236. Args: none. -->
+    <string name="home_services">Servicios</string>
+    <!-- Context: Live and offline demo home. Display: Section heading above beneficiary entry; live follows the account/card catalogue, while demo follows its Services shortcuts. Each entry opens recipient management without creating a transfer. Source: ui/BankingApp.kt:242, ui/LiveBankScreen.kt:1251. Args: none. -->
+    <string name="home_recipients">Destinatarios</string>
+    <!-- Context: Live card services opened from card details. Display: Body explaining activation, blocking, loss/theft and travel are unimplemented here and no bank request was sent. Source: ui/LiveCardsUi.kt:233. Args: none. -->
+    <string name="card_services_unavailable">Los servicios de tarjetas todavía no están implementados en esta app. Aquí no puedes activar, bloquear, reportar pérdida o robo ni registrar viajes. No se ha enviado ninguna solicitud al banco.</string>
+    <!-- Context: Live unavailable card services. Display: Official-channel dialog explanation for card controls and travel; opening does not perform an operation. Source: ui/LiveCardsUi.kt:234. Args: none. -->
+    <string name="card_services_official">Gestiona los controles y viajes mediante los canales oficiales del banco.</string>
+    <!-- Context: Live unavailable card services. Display: Urgent loss/theft explanation; explicitly says this app neither blocks nor files a report. Source: ui/LiveCardsUi.kt:235. Args: none. -->
+    <string name="card_services_urgent">Si perdiste tu tarjeta o te la robaron, contacta de inmediato al banco por un canal oficial. Esta app no la bloquea ni registra el reporte.</string>
+    <!-- Context: Live read-only card details. Display: Label for the unmodified holder name supplied by the bank; absent when unreported. Source: ui/LiveCardsUi.kt:261. Args: none. -->
+    <string name="card_holder">Nombre en la tarjeta</string>
+    <!-- Context: Live read-only card details. Display: Label for an exact bank card identifier, distinct from a card number and initially hidden. Source: ui/LiveCardsUi.kt:266. Args: none. -->
+    <string name="card_identifier">Identificador de tarjeta</string>
+    <!-- Context: Live revealed card details. Display: Action copies the exact bank identifier to a sensitive clipboard; no network request. Source: ui/LiveCardsUi.kt:267. Args: none. -->
+    <string name="card_copy_identifier">Copiar identificador</string>
+    <!-- Context: Live card details with bank-provided identifiers. Display: Action reveals the bank identifier and enables explicit copy actions if supplied; card numbers always show only the last four digits. Source: ui/LiveCardsUi.kt:271. Args: none. -->
+    <string name="card_show_details">Mostrar datos de tarjeta</string>
+    <!-- Context: Live revealed card details. Display: Action hides the bank identifier and copy actions; card numbers remain masked to their last four digits. Source: ui/LiveCardsUi.kt:271. Args: none. -->
+    <string name="card_hide_details">Ocultar datos de tarjeta</string>
+    <!-- Context: Live revealed card details. Display: Label for a bank-supplied card number displayed with only its last four digits; the complete value is available only through explicit copy, never as visible or accessibility text. Source: ui/LiveCardsUi.kt:276. Args: none. -->
+    <string name="card_number">Número de tarjeta</string>
+    <!-- Context: Live revealed card details. Display: Action copies the complete bank-supplied card number to a sensitive clipboard. Source: ui/LiveCardsUi.kt:277. Args: none. -->
+    <string name="card_copy_number">Copiar número de tarjeta</string>
+    <!-- Context: Live card details without a complete bank-supplied number. Display: Explanation that masked digits cannot recover the full number. Source: ui/LiveCardsUi.kt:279. Args: none. -->
+    <string name="card_number_unavailable">El banco no proporcionó el número completo de la tarjeta. No se puede recuperar a partir de los dígitos ocultos.</string>
+    <!-- Context: First banking launch after accepted terms and Settings switch. Display: Opt-in action or switch label enabling one-message SMS consent assistance, not broad inbox permission. Source: ui/SmsSettings.kt:48, ui/SmsSettings.kt:71. Args: none. -->
+    <string name="sms_assistance_enable">Activar ayuda SMS</string>
+    <!-- Context: First banking launch SMS assistance choice. Display: Decline action that saves manual entry preference and continues to bank login. Source: ui/SmsSettings.kt:73. Args: none. -->
+    <string name="sms_assistance_manual">Introducir códigos manualmente</string>
+    <!-- Context: First banking launch SMS assistance choice. Display: Subtitle explaining Android asks for access to one verification message. Source: ui/SmsSettings.kt:69. Args: none. -->
+    <string name="sms_first_access">Permite compartir un SMS de verificación cuando Android te lo pida.</string>
+    <!-- Context: Native Token BSC bank contract. Display: Action explicitly agrees to bank terms and encrypted storage and starts activation after reaching the end. Source: ui/TokenContractContent.kt:34. Args: none. -->
+    <string name="nt_agree_activate">Aceptar y activar</string>
+    <!-- Context: Native Token BSC bank contract. Display: Decline action leaves setup without enrollment. Source: ui/TokenContractContent.kt:36. Args: none. -->
+    <string name="nt_disagree">No aceptar</string>
+    <!-- Context: Current bank code verification with an eligible delivered channel. Display: Explicitly request a new code and invalidate the previous delivery attempt. Source: ui/AutomaticBankCode.kt:149. Args: none. -->
+    <string name="sms_resend">Reenviar código</string>
+    <!-- Context: Native Token BSC enrollment after the bank confirms activation. Display: Success heading, distinct from incomplete setup. Source: ui/NativeTokenScreen.kt:199. Args: none. -->
+    <string name="nt_activation_complete">Token BSC activado</string>
+    <!-- Context: Bank-confirmed token activation completion. Display: Internal automatic use and Settings revocation explanation; no manual code viewing. Source: ui/NativeTokenScreen.kt:168. Args: none. -->
+    <string name="nt_automatic">Este token está listo para usarse automáticamente cuando lo solicite el banco. Puedes revocarlo en Ajustes.</string>
+    <!-- Context: Token setup entry and Settings with absent or pending enrollment. Display: Explicitly states activation is incomplete; never used for an uncertain or confirmed active token. Source: ui/TokenBscHelp.kt:175. Args: none. -->
+    <string name="nt_not_active">Token BSC aún no está activo.</string>
+    <!-- Context: Account-home/Settings token notice and native recovery with an unfinished mutation or unreadable state. Display: Needs-checking status or recovery-page title without claiming bank activation, revocation or that a bank status query happened. Source: ui/TokenBscHelp.kt:102, ui/TokenBscHelp.kt:175, ui/NativeTokenScreen.kt:163. Args: none. -->
+    <string name="nt_state_uncertain">Es necesario comprobar el estado de Token BSC.</string>
+    <!-- Context: Token setup entry with pending bank proof/confirmation. Display: Action to continue existing enrollment, never start a duplicate. Source: ui/TokenBscHelp.kt:175. Args: none. -->
+    <string name="nt_finish_setup">Completar configuración de Token BSC</string>
+    <!-- Context: Token setup entry with uncertain/unavailable status. Display: Action opens recovery/status review without automatic resubmission. Source: ui/TokenBscHelp.kt:175. Args: none. -->
+    <string name="nt_review_state">Revisar estado de Token BSC</string>
+    <!-- Context: Settings revocation with an active local token and no trusted bank session. Display: Sign-in action; revocation still needs explicit bank confirmation. Source: ui/NativeTokenScreen.kt:170. Args: none. -->
+    <string name="nt_signin_revoke">Iniciar sesión para revocar</string>
+    <!-- Context: Token activation/revocation completion or unresolved token recovery. Display: Done action closes token management and restores its invoking banking context; it never changes the token record or claims that an unknown outcome was resolved. Source: ui/NativeTokenScreen.kt:183, ui/NativeTokenScreen.kt:210, ui/NativeTokenScreen.kt:244. Args: none. -->
+    <string name="nt_done">Listo</string>
+    <!-- Context: Settings revocation after a successful bank response. Display: Bank-confirmed revoked status followed by Done; local deletion alone never shows it. Source: ui/NativeTokenScreen.kt:176. Args: none. -->
+    <string name="nt_revoked">Token BSC revocado</string>
+    <!-- Context: Eligible current SMS-only login or token activation with automatic continuation allowed. Display: Concise current-step Android per-message consent guidance, with manual fallback and no token-setup advertising. Source: ui/AutomaticBankCode.kt:139. Args: none. -->
+    <string name="sms_step_auto">Con la ayuda SMS, aprueba la solicitud de Android para usar un mensaje y continuar automáticamente. También puedes escribir el código.</string>
+    <!-- Context: Current bank SMS verification requiring explicit Verify, including combined questions and administrative/financial changes. Display: Concise current-step Android per-message consent guidance, with manual fallback and no token-setup advertising. Source: ui/AutomaticBankCode.kt:139. Args: none. -->
+    <string name="sms_step_manual">Con la ayuda SMS, Android puede rellenar el código tras aprobar un mensaje. Revísalo y verifica. La entrada manual sigue disponible.</string>
+    <!-- Context: Interrupted seedless token enrollment after a fresh trusted bank login explicitly reports no enrollment for the exact unchanged local attempt. Display: Bank-status explanation above the contract; reading or leaving does not remove the marker or enroll. Source: ui/NativeTokenScreen.kt:166. Args: none. -->
+    <string name="nt_bank_no_enrollment">El banco informa que esta cuenta no tiene un Token BSC vinculado. Lee el contrato para iniciar la activación de nuevo.</string>
+    <!-- Context: Interrupted token setup without bank status newer than the current local attempt, including an uncertain confirmation. Display: Recovery instructions to return, sign out and sign in again; preserves token data and never retries automatically. Source: ui/NativeTokenScreen.kt:247. Args: none. -->
+    <string name="nt_recovery_login">Para recuperar esta activación interrumpida, vuelve a tus cuentas, cierra sesión e inicia sesión de nuevo. Los datos guardados del token se conservarán en este teléfono.</string>
+    <!-- Context: Saved token confirmation interrupted before its bank result, with a matching fresh login. Display: Explanation before explicit Confirm activation; sends a fresh code for the same bank enrollment ID and retains the secret until bank acceptance. Source: ui/NativeTokenScreen.kt:249. Args: none. -->
+    <string name="nt_recovery_confirm">Falta confirmar la activación guardada. Pulsa Confirmar activación para enviar al banco un código nuevo de este token. No se crea otro token. Podrás usarlo cuando el banco lo acepte.</string>
+    <!-- Context: Seedless interrupted setup where a matching fresh bank login reports an existing enrollment. Display: Explains that this app cannot use that enrollment; official unlinking followed by a new login allows setup here. Does not request unlinking or delete local data itself. Source: ui/NativeTokenScreen.kt:248. Args: none. -->
+    <string name="nt_recovery_bank_linked">El banco informa que ya hay un Token BSC vinculado, pero esta app no dispone de un token utilizable de este intento. Para activarlo aquí, desvincula el token existente por los canales oficiales del banco. Después, cierra sesión e inicia sesión de nuevo en esta app.</string>
+</resources>

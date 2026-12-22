@@ -1,0 +1,11 @@
+{
+  "live": {
+    "filename": "santa-cruz-modern-1.14.0-54-live.apk",
+    "sha256": "e82c24dbcdca7ee0853478e89063a0e249f20502e662c1b00d8e34dd256735e6",
+    "bytes": 77418310,
+    "version": "1.14.0",
+    "versionCode": 54,
+    "package": "com.santacruz.modern",
+    "tag": "website-v1.14.0"
+  }
+}

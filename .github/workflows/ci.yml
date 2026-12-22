@@ -1,0 +1,593 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '21 4 * * *'
+  workflow_dispatch:
+    inputs:
+      candidate_rehearsal:
+        description: Exercise all signed-candidate partitions with fictional APKs
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      source:
+        type: string
+        required: true
+      extended:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || inputs.source || github.ref }}
+  # Pinned release compatibility calls finish even when main advances.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+jobs:
+  coverage:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      extended: ${{ steps.coverage.outputs.extended }}
+      android: ${{ steps.coverage.outputs.android }}
+      website: ${{ steps.coverage.outputs.website }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_EVENT: ${{ github.event_name }}
+          EXTENDED_REQUEST: ${{ inputs.extended }}
+          SOURCE_SHA: ${{ inputs.source || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/ci/coverage.py
+  static-checks:
+    needs: coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Python, feature references, translations and version checks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=()
+          if [[ -n "$BASE_SHA" ]]; then args+=(--base "$BASE_SHA"); fi
+          bash scripts/ci/static-checks.sh "${args[@]}"
+      - name: Prepare website media packages
+        id: media
+        if: needs.coverage.outputs.website == 'true'
+        run: |
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            mkdir -p "$RUNNER_TEMP/ffmpeg-debs"
+            package_key=$(apt-cache show ffmpeg | sha256sum | cut -d ' ' -f 1)
+            echo "key=$package_key" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.media.outputs.key != ''
+        with:
+          path: ${{ runner.temp }}/ffmpeg-debs
+          key: website-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ steps.media.outputs.key }}
+      - name: Install website media tools
+        if: steps.media.outputs.key != ''
+        run: |
+          sudo apt-get -o Dir::Cache::archives="$RUNNER_TEMP/ffmpeg-debs" -o APT::Keep-Downloaded-Packages=true install --no-install-recommends -y ffmpeg
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/ffmpeg-debs"
+      - name: Verify website generation and media
+        if: needs.coverage.outputs.website == 'true'
+        run: |
+          python3 scripts/build.py
+          python3 scripts/check.py
+          git diff --exit-code -- docs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: static-checks-${{ github.run_id }}
+          retention-days: 14
+          path: artifacts/ci/feature-specs.json
+  checks:
+    needs: coverage
+    if: needs.coverage.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          # PR caches stay scoped to the PR; configured task outputs cannot be cached.
+          cache-read-only: false
+      - name: JVM tests, lint and full release packaging
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          scripts/ci/checks.sh --skip-debug-assembly --skip-static-checks
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: checks-${{ github.run_id }}
+          retention-days: 14
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-release.*
+            app/build/test-results/
+  build-tests:
+    needs: coverage
+    if: needs.coverage.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          cache-read-only: false
+      - name: Assemble unconfigured app and tests once
+        env:
+          SOURCE: ${{ inputs.source || github.sha }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          python3 scripts/ci/gradle.py --build-workers=4 --no-daemon --console=plain -PciAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
+          python3 scripts/ci/debug_apks.py record --source "$SOURCE" --abi x86_64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: debug-apks-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 1
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            app/build/outputs/apk/ci-debug-apks.json
+  android:
+    needs: [build-tests, coverage]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON((needs.coverage.outputs.extended == 'true') && '[26,35,36]' || '[35]') }}
+        suite: [offline]
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Enable KVM and install SDK
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          scripts/ci/hosted-sdk-space.sh
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'emulator' "system-images;android-$API;default;x86_64"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: debug-apks-${{ github.run_id }}
+          path: app/build/outputs/apk
+      - name: Verify exact unconfigured app and test APKs
+        env:
+          SOURCE: ${{ inputs.source || github.sha }}
+        run: python3 scripts/ci/debug_apks.py verify --source "$SOURCE" --abi x86_64
+      - name: Offline suite, seven languages and large text
+        if: matrix.suite == 'offline'
+        env:
+          API: ${{ matrix.api }}
+          SHARD: ${{ matrix.shard }}
+          CAPTURE_EVIDENCE: ${{ needs.coverage.outputs.extended }}
+        run: |
+          args=()
+          if [[ "$CAPTURE_EVIDENCE" == true ]]; then args+=(--capture-evidence); fi
+          python3 scripts/ci/emulator.py --api "$API" --ui -- python3 scripts/ci/offline.py "${args[@]}" --prebuilt --serial '{serial}' --shard-index "$SHARD" --shard-count 6 --split-class LiveScreenTest --split-class LanguageIntegrationTest --split-class AccountSourceScreenTest --output "artifacts/ci/api$API"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: android-${{ matrix.api }}-${{ matrix.suite }}-${{ matrix.shard }}-${{ github.run_id }}
+          retention-days: 14
+          path: |
+            artifacts/ci/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+  fixture-key:
+    needs: coverage
+    if: needs.coverage.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Create one fictional signing identity for these builds
+        run: python3 scripts/ci/fixture-build.py --key-only --output "$RUNNER_TEMP/fixture-key"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fixture-key-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/fixture-key/test.p12
+  historical-builds:
+    needs: fixture-key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          cache-read-only: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fixture-key-${{ github.run_id }}
+          path: ${{ runner.temp }}/fixture-key
+      - name: Compile historical source shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          scripts/ci/hosted-sdk-space.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          python3 scripts/ci/fixture-build.py --historical-only --reuse-gradle-daemon --key-store "$RUNNER_TEMP/fixture-key/test.p12" --shard-index "$SHARD" --shard-count 5 --output "$RUNNER_TEMP/previous"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: historical-source-${{ matrix.shard }}-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 1
+          path: |
+            ${{ runner.temp }}/previous/*.apk
+            ${{ runner.temp }}/previous/previous.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: historical-index-${{ matrix.shard }}-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/previous/previous.json
+  fixture-candidate:
+    needs: fixture-key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          cache-read-only: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fixture-key-${{ github.run_id }}
+          path: ${{ runner.temp }}/fixture-key
+      - name: Build the fictional candidate while historical sources compile
+        run: |
+          scripts/ci/hosted-sdk-space.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          python3 scripts/ci/gradle.py --no-daemon --console=plain :app:assembleDebug
+          python3 scripts/ci/fixture-build.py --candidate-only --key-store "$RUNNER_TEMP/fixture-key/test.p12" --output "$RUNNER_TEMP/candidate"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fixture-candidate-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 1
+          path: |
+            ${{ runner.temp }}/candidate/candidate.apk
+            ${{ runner.temp }}/candidate/test.apk
+            ${{ runner.temp }}/candidate/test.p12
+            ${{ runner.temp }}/candidate/fixtures.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: candidate-index-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/candidate/fixtures.json
+  fixtures:
+    needs: [historical-builds, fixture-candidate]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: historical-index-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/indexes
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: candidate-index-${{ github.run_id }}
+          path: ${{ runner.temp }}/candidate-index
+      - name: Verify the complete small fixture inventory
+        run: python3 scripts/ci/fixture_exchange.py inventory --build-count 5 --previous "$RUNNER_TEMP/indexes" --candidate "$RUNNER_TEMP/candidate-index" --output "$RUNNER_TEMP/inventory/fixtures.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fixture-inventory-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/inventory/fixtures.json
+  rehearsal-fixtures:
+    if: github.event_name == 'workflow_dispatch' && inputs.candidate_rehearsal
+    needs: [historical-builds, fixture-candidate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fixture-key-${{ github.run_id }}
+          path: ${{ runner.temp }}/fixture-key
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: historical-source-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/previous
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fixture-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/candidate
+      - name: Verify and join the independently built fixtures
+        run: |
+          scripts/ci/hosted-sdk-space.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          python3 scripts/ci/fixture-build.py --previous-fixtures "$RUNNER_TEMP/previous" --candidate-fixtures "$RUNNER_TEMP/candidate" --key-store "$RUNNER_TEMP/fixture-key/test.p12" --shard-count 5 --output "$RUNNER_TEMP/fixtures"
+      # This bundle contains only fictional integration and an ephemeral test key.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'workflow_dispatch' && inputs.candidate_rehearsal
+        with:
+          name: fixture-bundle-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 1
+          path: |
+            ${{ runner.temp }}/fixtures/*.apk
+            ${{ runner.temp }}/fixtures/test.p12
+            ${{ runner.temp }}/fixtures/fixtures.json
+  upgrades:
+    needs: [fixtures, coverage]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON((needs.coverage.outputs.extended == 'true') && '[26,35,36]' || '[35]') }}
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install compatibility guest
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          scripts/ci/hosted-sdk-space.sh
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'emulator' "system-images;android-$API;default;x86_64"
+      - name: Select this worker's source group
+        id: selection
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: python3 scripts/ci/fixture_exchange.py group --build-count 5 --shard-count 10 --shard-index "$SHARD" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: historical-source-${{ steps.selection.outputs.group }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/previous
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fixture-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fixture-inventory-${{ github.run_id }}
+          path: ${{ runner.temp }}/inventory
+      - name: Verify original producer APKs and select this worker's inputs
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: python3 scripts/ci/fixture_exchange.py worker --build-count 5 --shard-count 10 --previous "$RUNNER_TEMP/previous" --candidate "$RUNNER_TEMP/candidate" --inventory "$RUNNER_TEMP/inventory/fixtures.json" --shard-index "$SHARD" --output "$RUNNER_TEMP/fixtures"
+      - name: Pending and active upgrade paths
+        env:
+          API: ${{ matrix.api }}
+          SHARD: ${{ matrix.shard }}
+        run: python3 scripts/ci/fixture-test.py --fixtures "$RUNNER_TEMP/fixtures" --api "$API" --shard-index "$SHARD" --shard-count 10 --output "artifacts/ci/fixture$API-$SHARD"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: fixture-results-${{ matrix.api }}-${{ matrix.shard }}-${{ github.run_id }}
+          retention-days: 14
+          if-no-files-found: error
+          path: artifacts/ci/fixture${{ matrix.api }}-${{ matrix.shard }}/
+  candidate-rehearsal:
+    if: github.event_name == 'workflow_dispatch' && inputs.candidate_rehearsal
+    needs: rehearsal-fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 35, 36]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install one compatibility guest
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          scripts/ci/hosted-sdk-space.sh
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'emulator' "system-images;android-$API;default;x86_64"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fixture-bundle-${{ github.run_id }}
+          path: ${{ runner.temp }}/fixtures
+      - name: Rehearse the signed-candidate worker without private inputs
+        env:
+          API: ${{ matrix.api }}
+          SHARD: ${{ matrix.shard }}
+        run: python3 scripts/ci/candidate-rehearsal.py --fixtures "$RUNNER_TEMP/fixtures" --api "$API" --shard-index "$SHARD" --shard-count 8 --output artifacts/rehearsal
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: candidate-rehearsal-${{ matrix.api }}-${{ matrix.shard }}-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          path: artifacts/rehearsal/*.json
+  pages16k:
+    needs: [build-tests, coverage]
+    if: needs.coverage.outputs.extended == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install actual 16 KB system image
+        run: |
+          scripts/ci/hosted-sdk-space.sh
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'emulator' 'system-images;android-36;google_apis_ps16k;x86_64'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: debug-apks-${{ github.run_id }}
+          path: app/build/outputs/apk
+      - name: Verify exact unconfigured app and test APKs
+        env:
+          SOURCE: ${{ inputs.source || github.sha }}
+        run: python3 scripts/ci/debug_apks.py verify --source "$SOURCE" --abi x86_64
+      - name: Assert guest page size and load packaged native libraries
+        run: python3 scripts/ci/emulator.py --api 36 --page-size-16k --ui -- python3 scripts/ci/offline.py --prebuilt --serial '{serial}' --page-size-16k --output artifacts/ci/16k
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: pages16k-${{ github.run_id }}
+          retention-days: 14
+          path: |
+            artifacts/ci/16k/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+  gate:
+    if: always()
+    needs: [coverage, static-checks, checks, build-tests, android, fixtures, upgrades, pages16k, candidate-rehearsal]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+      - env:
+          ANDROID_REQUIRED: ${{ needs.coverage.outputs.android }}
+          STATIC: ${{ needs.static-checks.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+          CHECKS: ${{ needs.checks.result }}
+          BUILDS: ${{ needs.build-tests.result }}
+          ANDROID: ${{ needs.android.result }}
+          FIXTURES: ${{ needs.fixtures.result }}
+          UPGRADES: ${{ needs.upgrades.result }}
+          PAGES: ${{ needs.pages16k.result }}
+          REHEARSAL: ${{ needs.candidate-rehearsal.result }}
+          REHEARSAL_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_rehearsal }}
+          EXTENDED: ${{ needs.coverage.outputs.extended == 'true' }}
+        run: |
+          [[ "$STATIC" == success && "$COVERAGE" == success ]]
+          expected=success
+          if [[ "$ANDROID_REQUIRED" == false ]]; then expected=skipped; else [[ "$ANDROID_REQUIRED" == true ]]; fi
+          [[ "$CHECKS" == "$expected" && "$BUILDS" == "$expected" && "$ANDROID" == "$expected" && "$FIXTURES" == "$expected" && "$UPGRADES" == "$expected" ]]
+          if [[ "$EXTENDED" == true ]]; then [[ "$PAGES" == success ]]; else [[ "$PAGES" == skipped ]]; fi
+          if [[ "$REHEARSAL_REQUESTED" == true ]]; then [[ "$REHEARSAL" == success ]]; else [[ "$REHEARSAL" == skipped ]]; fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.coverage.outputs.android == 'true'
+        with:
+          name: fixture-inventory-${{ github.run_id }}
+          path: artifacts/fixture-inventory
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.coverage.outputs.android == 'true'
+        with:
+          pattern: fixture-results-*-${{ github.run_id }}
+          path: artifacts/fixture-reports
+      - name: Require complete current-run upgrade evidence
+        if: needs.coverage.outputs.android == 'true'
+        env:
+          EXTENDED: ${{ needs.coverage.outputs.extended == 'true' }}
+        run: |
+          apis=(35)
+          if [[ "$EXTENDED" == true ]]; then apis=(26 35 36); fi
+          python3 scripts/ci/verify-fixtures.py --reports artifacts/fixture-reports --inventory artifacts/fixture-inventory/fixtures.json --apis "${apis[@]}" --shard-count 10
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: github.event_name == 'workflow_dispatch' && inputs.candidate_rehearsal
+        with:
+          pattern: candidate-rehearsal-*-${{ github.run_id }}
+          path: artifacts/rehearsal
+      - name: Require the complete signed-candidate rehearsal matrix
+        if: github.event_name == 'workflow_dispatch' && inputs.candidate_rehearsal
+        run: python3 scripts/ci/candidate-rehearsal.py --fixtures artifacts/fixture-inventory --reports artifacts/rehearsal --output "$RUNNER_TEMP/rehearsal-verified"
